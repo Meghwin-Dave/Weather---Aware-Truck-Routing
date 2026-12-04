@@ -46,6 +46,7 @@ def get_json(
             return hit
 
     last_error = "no response"
+    reason = ""
     for attempt in range(2):
         try:
             resp = _session.get(url, params=params, timeout=settings.HTTP_TIMEOUT_SECONDS)
@@ -61,11 +62,23 @@ def get_json(
                     cache.set(key, data, cache_seconds)
                 return data
             last_error = f"HTTP {resp.status_code}"
+            reason = _reason(resp)
             if resp.status_code != 429 and resp.status_code < 500:
                 break
         if attempt == 0:
             time.sleep(1.0)
-    logger.warning("%s request failed: %s", service, last_error)
+    logger.warning("%s request failed: %s %s", service, last_error, reason)
     if last_error == "HTTP 429":
-        raise UpstreamError(service, "rate limit reached, please try again in a minute")
+        raise UpstreamError(service, f"rate limit reached ({reason or 'try again in a minute'})")
     raise UpstreamError(service, f"request failed ({last_error})")
+
+
+def _reason(resp: requests.Response) -> str:
+    """The upstream's own error text, e.g. Open-Meteo's which-limit-was-hit message."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return ""
+    if isinstance(body, dict):
+        return str(body.get("reason") or body.get("message") or "")[:200]
+    return ""
