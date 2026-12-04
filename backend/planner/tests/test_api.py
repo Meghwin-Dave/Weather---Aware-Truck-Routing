@@ -22,7 +22,7 @@ def fake_routes(origin, destination, wanted=3):
     return routes
 
 
-def fake_weather(points, start, end):
+def fake_weather(points, start, end, supplied=None, variables=None):
     """Windy (40 mph) on the northern route, calm elsewhere."""
     t0 = int(start.timestamp()) // H * H
     times = [t0 + k * H for k in range(int((end - start).total_seconds() // H) + 3)]
@@ -51,7 +51,7 @@ class PlanApiTests(SimpleTestCase):
         body.update(overrides)
         return body
 
-    @mock.patch("planner.services.trip_planner.open_meteo.fetch_hourly", side_effect=fake_weather)
+    @mock.patch("planner.services.trip_planner.open_meteo.resolve_hourly", side_effect=fake_weather)
     @mock.patch("planner.services.trip_planner.osrm.get_route_options", side_effect=fake_routes)
     def test_plan_returns_three_ranked_routes_with_checkpoints(self, *_):
         resp = self.client.post("/api/plan/", self.body(), content_type="application/json")
@@ -86,7 +86,7 @@ class PlanApiTests(SimpleTestCase):
         resp = self.client.post("/api/plan/", self.body(departure=late), content_type="application/json")
         self.assertEqual(resp.status_code, 400)
 
-    @mock.patch("planner.services.heatmap.open_meteo.fetch_hourly", side_effect=fake_weather)
+    @mock.patch("planner.services.heatmap.open_meteo.resolve_hourly", side_effect=fake_weather)
     def test_heatmap_has_49_hours_per_point(self, _):
         resp = self.client.post(
             "/api/heatmap/",

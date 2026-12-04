@@ -8,7 +8,9 @@ services:
     rootDir: backend
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 90
+    # One process (with threads) so the in-memory route cache is shared between the
+    # two calls of the weather relay.
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 90
     healthCheckPath: /api/health/
     envVars:
       - key: PYTHON_VERSION

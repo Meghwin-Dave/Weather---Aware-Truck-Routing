@@ -7,6 +7,20 @@ INTERVAL_CHOICES = (10, 25, 50)
 MAX_DEPARTURE_AHEAD = timedelta(days=7)  # keeps the whole trip inside the forecast range
 MAX_DEPARTURE_PAST = timedelta(hours=1)
 MAX_LOAD_LBS = 120_000
+MAX_FORECAST_RESPONSES = 12
+
+
+def validate_forecasts(value):
+    if len(value) > MAX_FORECAST_RESPONSES:
+        raise serializers.ValidationError("Too many forecast responses.")
+    return value
+
+
+def forecasts_field():
+    """Open-Meteo responses relayed by the browser: {request_url: response_json}."""
+    return serializers.DictField(
+        child=serializers.JSONField(), required=False, default=dict, validators=[validate_forecasts]
+    )
 
 
 class PlaceSerializer(serializers.Serializer):
@@ -36,6 +50,7 @@ class PlanRequestSerializer(serializers.Serializer):
     departure = serializers.DateTimeField(validators=[validate_departure])
     load_lbs = serializers.FloatField(min_value=0, max_value=MAX_LOAD_LBS)
     interval_miles = serializers.ChoiceField(choices=INTERVAL_CHOICES, default=25)
+    forecasts = forecasts_field()
 
 
 class HeatmapRequestSerializer(serializers.Serializer):
@@ -46,6 +61,7 @@ class HeatmapRequestSerializer(serializers.Serializer):
     )
     departure = serializers.DateTimeField(validators=[validate_departure])
     load_lbs = serializers.FloatField(min_value=0, max_value=MAX_LOAD_LBS)
+    forecasts = forecasts_field()
 
     def validate_points(self, points):
         for lat, lon in points:

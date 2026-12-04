@@ -28,6 +28,7 @@ class TripRequest:
     departure: datetime  # timezone-aware
     load_lbs: float
     interval_miles: int
+    forecasts: dict | None = None  # Open-Meteo responses relayed by the browser, keyed by URL
 
 
 @dataclass
@@ -52,7 +53,7 @@ def plan_trip(req: TripRequest) -> dict:
     # One weather fetch for every checkpoint of every route.
     flat = [(p.lat, p.lon) for route in positions for p in route]
     end = req.departure + timedelta(seconds=max(t.total_seconds for t in tracks))
-    series = open_meteo.fetch_hourly(flat, req.departure, end)
+    series = open_meteo.resolve_hourly(flat, req.departure, end, req.forecasts)
 
     routes_out: list[dict] = []
     scores: list[RouteScore] = []

@@ -54,6 +54,9 @@ CACHES = {
     }
 }
 
+# Relayed forecast responses for the heatmap can reach a few MB.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = False
@@ -76,6 +79,8 @@ LOGGING = {
 }
 
 # --- Upstream services (all keyless) -------------------------------------
+# Open-Meteo is fetched by the browser and relayed (see planner/clients/open_meteo.py);
+# this base URL is only used to build those request URLs.
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org")
 PHOTON_BASE_URL = os.environ.get("PHOTON_BASE_URL", "https://photon.komoot.io")
 OPEN_METEO_BASE_URL = os.environ.get("OPEN_METEO_BASE_URL", "https://api.open-meteo.com")

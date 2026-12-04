@@ -6,12 +6,18 @@ from rest_framework.response import Response
 
 from .clients.geocoding import search_places
 from .clients.http import UpstreamError
+from .clients.open_meteo import BadWeatherData, WeatherNeeded
 from .clients.osrm import NoRouteError
 from .serializers import HeatmapRequestSerializer, PlanRequestSerializer
 from .services.heatmap import build_heatmap
 from .services.trip_planner import TripRequest, plan_trip
 
 logger = logging.getLogger(__name__)
+
+
+def _weather_needed(exc: WeatherNeeded) -> Response:
+    """Ask the browser to fetch these forecasts and call again (see clients/open_meteo.py)."""
+    return Response({"weather_requests": exc.urls})
 
 
 def _error(message: str, code: int, details=None) -> Response:
@@ -66,8 +72,13 @@ def plan(request):
                 departure=data["departure"],
                 load_lbs=data["load_lbs"],
                 interval_miles=int(data["interval_miles"]),
+                forecasts=data["forecasts"],
             )
         )
+    except WeatherNeeded as exc:
+        return _weather_needed(exc)
+    except BadWeatherData as exc:
+        return _error(str(exc), status.HTTP_400_BAD_REQUEST)
     except LookupError as exc:
         return _error(str(exc), status.HTTP_400_BAD_REQUEST)
     except NoRouteError as exc:
@@ -84,7 +95,13 @@ def heatmap(request):
         return _error("Invalid heatmap request.", status.HTTP_400_BAD_REQUEST, ser.errors)
     data = ser.validated_data
     try:
-        result = build_heatmap([tuple(p) for p in data["points"]], data["departure"], data["load_lbs"])
+        result = build_heatmap(
+            [tuple(p) for p in data["points"]], data["departure"], data["load_lbs"], data["forecasts"]
+        )
+    except WeatherNeeded as exc:
+        return _weather_needed(exc)
+    except BadWeatherData as exc:
+        return _error(str(exc), status.HTTP_400_BAD_REQUEST)
     except UpstreamError as exc:
         return _error(str(exc), status.HTTP_502_BAD_GATEWAY)
     return Response(result)

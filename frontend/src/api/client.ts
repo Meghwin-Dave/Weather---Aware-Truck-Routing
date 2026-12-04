@@ -38,15 +38,54 @@ export function searchPlaces(query: string, signal?: AbortSignal): Promise<{ res
 }
 
 export function planTrip(req: PlanRequest, signal?: AbortSignal): Promise<TripPlan> {
-  return request("/api/plan/", { method: "POST", body: JSON.stringify(req), signal });
+  return postWithWeather("/api/plan/", req, signal);
 }
 
 export function fetchHeatmap(plan: TripPlan, signal?: AbortSignal): Promise<HeatmapData> {
-  return request("/api/heatmap/", {
-    method: "POST",
-    body: JSON.stringify({ points: plan.corridor.points, departure: plan.departure, load_lbs: plan.load_lbs }),
-    signal,
-  });
+  const body = { points: plan.corridor.points, departure: plan.departure, load_lbs: plan.load_lbs };
+  return postWithWeather("/api/heatmap/", body, signal);
+}
+
+/**
+ * Weather relay. Open-Meteo limits free use per IP, and free hosts share one
+ * outbound IP, so the API never calls it directly. It answers with the
+ * forecast URLs it needs; we fetch them from this browser (the visitor's own
+ * IP and quota) and post the raw responses back. All weather logic stays on
+ * the server. See backend/planner/clients/open_meteo.py.
+ */
+const OPEN_METEO_PREFIX = "https://api.open-meteo.com/v1/forecast?";
+const MAX_ROUNDS = 3;
+
+async function postWithWeather<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
+  const forecasts: Record<string, unknown> = {};
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const result = await request<T | { weather_requests: string[] }>(path, {
+      method: "POST",
+      body: JSON.stringify({ ...body, forecasts }),
+      signal,
+    });
+    if (!(result && typeof result === "object" && "weather_requests" in result)) return result as T;
+    const urls = result.weather_requests.filter((u) => u.startsWith(OPEN_METEO_PREFIX));
+    const responses = await Promise.all(urls.map((u) => fetchForecast(u, signal)));
+    urls.forEach((u, i) => (forecasts[u] = responses[i]));
+  }
+  throw new ApiError("Couldn't load the weather forecast. Please try again.");
+}
+
+async function fetchForecast(url: string, signal?: AbortSignal): Promise<unknown> {
+  let resp: Response;
+  try {
+    resp = await fetch(url, { signal });
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    throw new ApiError("Can't reach the weather service (Open-Meteo). Check your connection.");
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    const reason = data && typeof data === "object" && "reason" in data ? String(data.reason) : `HTTP ${resp.status}`;
+    throw new ApiError(`Weather service: ${reason}`);
+  }
+  return data;
 }
 
 /** Turns DRF's {field: [messages]} into one readable line. */

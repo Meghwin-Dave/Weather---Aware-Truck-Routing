@@ -15,10 +15,12 @@ from ..domain.risk import assess
 HOURS = 48
 
 
-def build_heatmap(points: list[LatLon], departure: datetime, load_lbs: float) -> dict:
+def build_heatmap(
+    points: list[LatLon], departure: datetime, load_lbs: float, forecasts: dict | None = None
+) -> dict:
     start = departure
     end = departure + timedelta(hours=HOURS)
-    series = open_meteo.fetch_hourly(points, start, end)
+    series = open_meteo.resolve_hourly(points, start, end, forecasts, open_meteo.HEATMAP_VARS)
 
     risk, wind, rain, snow = [], [], [], []
     for s in series:

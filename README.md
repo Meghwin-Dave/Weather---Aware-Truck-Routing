@@ -48,7 +48,15 @@ OSRM's public server only has a car profile. Each road segment keeps OSRM's own 
 The route polyline becomes a **track** with cumulative miles and cumulative seconds at every vertex. Checkpoints sit at mile 0, N, 2N, … and at the destination, where N is 10, 25 or 50. Each checkpoint's position and ETA are interpolated along the track. A marker less than N/4 from the destination is dropped, so the last two checkpoints don't sample the same spot.
 
 ### 4. Weather at the ETA
-All checkpoints of all three routes are fetched together. Points are snapped to a 0.05° grid (about the forecast model's resolution) and de-duplicated, batched 50 locations per request, and fetched in parallel. Responses are cached for 15 minutes.
+All checkpoints of all three routes are fetched together. Points are snapped to a 0.05° grid (about the forecast model's resolution), de-duplicated, and batched 100 locations per request.
+
+**Why the browser fetches the forecast.** Open-Meteo's free tier limits requests per IP address, and free hosting shares one outbound IP among many apps. On Render that IP had already used up its daily quota (`Daily API request limit exceeded`). So the server never calls Open-Meteo itself. Instead the API acts as a relay (`planner/clients/open_meteo.py`, `frontend/src/api/client.ts`):
+
+1. `POST /api/plan/` works out the routes and checkpoints, and answers `{"weather_requests": [url, …]}` with the exact Open-Meteo URLs it needs.
+2. The browser fetches those URLs from the visitor's own IP and posts the same request again with `{"forecasts": {url: response}}`.
+3. The API parses the responses and does all the sampling, risk scoring and ranking. The browser only relays data; no weather logic lives in the frontend.
+
+Routes are cached on the server, so the second call doesn't hit the router again. `/api/heatmap/` uses the same relay.
 
 Open-Meteo reports precipitation as the **total for the hour ending at the timestamp**, and wind as an instantaneous value. For a truck passing at 14:20:
 - **rain and snow** come from the 15:00 value (the 14:00–15:00 hour, which contains 14:20);
@@ -101,7 +109,7 @@ At each step, routes worse than the best by more than a small tolerance are drop
 - **Car-profile routing.** The public OSRM server doesn't know about truck restrictions (bridge heights, hazmat routes). The 65 mph cap approximates truck speed only.
 - **Sustained wind is what gets scored.** Gusts are shown for context but not scored, matching the single "Wind" row in the brief.
 - **Forecast horizon.** Departures can be up to 7 days ahead, so even long trips stay within Open-Meteo's 16-day forecast. Checkpoints without forecast data show as "No data" and are left out of the average.
-- **Public free services** have rate limits. Everything is cached and de-duplicated, and errors from them show as clear messages rather than crashes.
+- **Public free services** have rate limits. Requests are cached and de-duplicated, and Open-Meteo is called from the visitor's browser (see section 4). Errors from these services show as clear messages rather than crashes.
 
 ---
 
@@ -128,7 +136,7 @@ npm run dev
 ### Tests
 
 ```bash
-cd backend && python manage.py test planner      # 38 tests: risk rules, ETA, exposure, ranking, API (network stubbed)
+cd backend && python manage.py test planner      # 43 tests: risk rules, ETA, exposure, ranking, weather relay, API (network stubbed)
 cd frontend && npm test                           # threshold mirror, timeline interpolation
 cd frontend && npm run build                      # strict TypeScript + production bundle
 ```
