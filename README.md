@@ -2,7 +2,7 @@
 
 A React + Django app that helps a truck driver pick the safest route. It fetches three route options, checks the forecast at each checkpoint **for the time the truck will reach it**, scores the weather against the risk and load rules, and recommends a route that balances weather risk against travel time.
 
-- **Live app:** _add Render URL_
+- **Live app:** https://truck-routing-web-t8wo.onrender.com (API: https://truck-routing-api-j69p.onrender.com/api/health/; the free API sleeps when idle, so the first request can take ~50 s)
 - **Walkthrough (Loom):** _add link_
 
 ![Stack](https://img.shields.io/badge/stack-Django%205%20%C2%B7%20DRF%20%C2%B7%20React%2019%20%C2%B7%20Leaflet-0b5d6e)
